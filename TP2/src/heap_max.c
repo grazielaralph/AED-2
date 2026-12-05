@@ -1,6 +1,7 @@
 /* heap_max.c - Implementacao do heap de maxima. */
 #include "heap_max.h"
 
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -38,22 +39,29 @@ static void descer(HeapMax *h, size_t i) {
 
 int heap_inserir(HeapMax *h, Cliente c) {
     if (h->n == h->capacidade) {
-        /* Dobra a capacidade: custo O(1) amortizado por insercao. */
-        size_t nova = h->capacidade == 0 ? 8 : h->capacidade * 2;
-        Cliente *novo = realloc(h->dados, nova * sizeof(Cliente));
+        size_t nova;
+        Cliente *novo;
+        if (h->capacidade == 0) {
+            nova = 8;
+        } else {
+            if (h->capacidade > SIZE_MAX / 2) return 0;
+            nova = h->capacidade * 2;
+        }
+        if (nova > SIZE_MAX / sizeof(Cliente)) return 0;
+        novo = realloc(h->dados, nova * sizeof(Cliente));
         if (novo == NULL) return 0;
         h->dados = novo;
         h->capacidade = nova;
     }
     h->dados[h->n] = c;
-    subir(h, h->n);
     h->n++;
+    subir(h, h->n - 1);
     return 1;
 }
 
 int heap_remover_max(HeapMax *h, Cliente *saida) {
     if (h->n == 0) return 0;
-    *saida = h->dados[0];
+    if (saida != NULL) *saida = h->dados[0];
     h->n--;
     if (h->n > 0) {
         h->dados[0] = h->dados[h->n];   /* ultimo vai para a raiz */

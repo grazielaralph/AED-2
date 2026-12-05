@@ -42,6 +42,27 @@ static int perguntar_data(const char *rotulo, Data *d) {
     }
 }
 
+/* Le resposta sim/nao (ENTER = nao). 0 = fim da entrada. */
+static int perguntar_sim_nao(const char *rotulo, int *resultado) {
+    for (;;) {
+        char *resp = perguntar(rotulo);
+        if (resp == NULL) return 0;
+        if (resp[0] == '\0' || texto_igual_ci(resp, "n") ||
+            texto_igual_ci(resp, "nao") || texto_igual_ci(resp, "não")) {
+            *resultado = 0;
+            free(resp);
+            return 1;
+        }
+        if (texto_igual_ci(resp, "s") || texto_igual_ci(resp, "sim")) {
+            *resultado = 1;
+            free(resp);
+            return 1;
+        }
+        free(resp);
+        printf("[ERRO] Resposta inválida. Digite 's' ou 'n' (ENTER = não).\n");
+    }
+}
+
 static void imprimir_prioridade(const Cliente *c) {
     printf("prio %d%s", c->prioridade, c->especial ? ", especial" : "");
 }
@@ -61,10 +82,11 @@ static void imprimir_menu(void) {
 /* ---------------- operacoes do menu (retornam 0 no fim da entrada) ------- */
 
 static int op_incluir(FilaPrioridades *f) {
-    char *nome, *resp;
+    char *nome;
+    char hoje[11];
     Data nasc;
     Cliente c;
-    int especial;
+    int especial = 0;
     ResultadoFila r;
 
     if ((nome = perguntar("Nome: ")) == NULL) return 0;
@@ -73,10 +95,13 @@ static int op_incluir(FilaPrioridades *f) {
         free(nome);
         return 1;
     }
-    if (!perguntar_data("Nascimento (AAAA-MM-DD): ", &nasc)) { free(nome); return 0; }
-    if ((resp = perguntar("Gestante ou PCD? (s/N): ")) == NULL) { free(nome); return 0; }
-    especial = texto_igual_ci(resp, "s") || texto_igual_ci(resp, "sim");
-    free(resp);
+    for (;;) {
+        if (!perguntar_data("Nascimento (AAAA-MM-DD): ", &nasc)) { free(nome); return 0; }
+        if (comparar_datas(&nasc, &f->hoje) <= 0) break;
+        formatar_data(&f->hoje, hoje);
+        printf("[ERRO] Data de nascimento posterior à data atual (%s).\n", hoje);
+    }
+    if (!perguntar_sim_nao("Gestante ou PCD? (s/N): ", &especial)) { free(nome); return 0; }
 
     r = fila_incluir(f, nome, nasc, especial, &c);
     free(nome);   /* a fila guardou a sua propria copia */
@@ -86,12 +111,10 @@ static int op_incluir(FilaPrioridades *f) {
                c.idade, c.especial ? "prioridade efetiva" : "prioridadeIdade",
                c.prioridade, c.ordem_chegada);
         break;
-    case FILA_ERRO_DATA_FUTURA: {
-        char hoje[11];
+    case FILA_ERRO_DATA_FUTURA:
         formatar_data(&f->hoje, hoje);
         printf("[ERRO] Data de nascimento posterior à data atual (%s).\n", hoje);
         break;
-    }
     case FILA_ERRO_NOME_VAZIO:
         printf("[ERRO] Nome não pode ser vazio.\n");
         break;
@@ -111,7 +134,7 @@ static void op_chamar(FilaPrioridades *f) {
     printf("Chamado: %s, %d anos (", c.nome, c.idade);
     imprimir_prioridade(&c);
     printf(") | posição anterior na fila: 1 | chegada nº %lu\n", c.ordem_chegada);
-    printf("Restam %lu pessoa(s) na fila.\n", (unsigned long)fila_tamanho(f));
+    printf("Restam %zu pessoa(s) na fila.\n", fila_tamanho(f));
     cliente_liberar(&c);
 }
 
@@ -129,10 +152,10 @@ static void op_listar(const FilaPrioridades *f) {
         return;
     }
     formatar_data(&f->hoje, hoje);
-    printf("Fila em %s (%lu pessoa(s)):\n", hoje, (unsigned long)n);
+    printf("Fila em %s (%zu pessoa(s)):\n", hoje, n);
     for (i = 0; i < n; i++) {
         formatar_data(&ordem[i].nascimento, nasc);
-        printf("%lu) %s | nasc. %s | %d anos | ", (unsigned long)(i + 1), ordem[i].nome,
+        printf("%zu) %s | nasc. %s | %d anos | ", i + 1, ordem[i].nome,
                nasc, ordem[i].idade);
         imprimir_prioridade(&ordem[i]);
         printf("\n");
@@ -141,9 +164,19 @@ static void op_listar(const FilaPrioridades *f) {
 }
 
 static int op_a_frente(const FilaPrioridades *f) {
-    char *nome = perguntar("Nome: ");
+    char *nome;
     long n;
+    if (fila_tamanho(f) == 0) {
+        printf("[INFO] A fila está vazia.\n");
+        return 1;
+    }
+    nome = perguntar("Nome: ");
     if (nome == NULL) return 0;
+    if (nome[0] == '\0') {
+        printf("[ERRO] Nome não pode ser vazio.\n");
+        free(nome);
+        return 1;
+    }
     n = fila_quantos_a_frente(f, nome);
     if (n < 0)
         printf("[INFO] Cliente '%s' não está na fila.\n", nome);
@@ -154,9 +187,14 @@ static int op_a_frente(const FilaPrioridades *f) {
 }
 
 static int op_buscar(const FilaPrioridades *f) {
-    char *termo = perguntar("Parte do nome: ");
+    char *termo;
     Cliente *ordem;
     size_t n, i, achados, *pos;
+    if (fila_tamanho(f) == 0) {
+        printf("[INFO] A fila está vazia.\n");
+        return 1;
+    }
+    termo = perguntar("Parte do nome: ");
     if (termo == NULL) return 0;
     if (termo[0] == '\0') {
         printf("[ERRO] Informe ao menos um caractere.\n");
@@ -164,14 +202,25 @@ static int op_buscar(const FilaPrioridades *f) {
         return 1;
     }
     ordem = fila_listar(f, &n);
-    pos = n > 0 ? malloc(n * sizeof(size_t)) : NULL;
-    achados = (n > 0 && pos != NULL) ? fila_buscar_substring(ordem, n, termo, pos) : 0;
+    if (ordem == NULL) {
+        printf("[ERRO] Memória insuficiente.\n");
+        free(termo);
+        return 1;
+    }
+    pos = malloc(n * sizeof(size_t));
+    if (pos == NULL) {
+        printf("[ERRO] Memória insuficiente.\n");
+        free(ordem);
+        free(termo);
+        return 1;
+    }
+    achados = fila_buscar_substring(ordem, n, termo, pos);
     if (achados == 0) printf("[INFO] Nenhum cliente encontrado.\n");
     for (i = 0; i < achados; i++) {
         const Cliente *c = &ordem[pos[i] - 1];
-        printf("posição %lu) %s | %d anos | ", (unsigned long)pos[i], c->nome, c->idade);
+        printf("posição %zu) %s | %d anos | ", pos[i], c->nome, c->idade);
         imprimir_prioridade(c);
-        printf(" | %lu à frente\n", (unsigned long)(pos[i] - 1));
+        printf(" | %zu à frente\n", pos[i] - 1);
     }
     free(pos);
     free(ordem);
@@ -186,17 +235,17 @@ static int op_arquivo(FilaPrioridades *f, int salvar) {
     usar = caminho[0] ? caminho : ARQUIVO_PADRAO;
     if (salvar) {
         if (fila_salvar(f, usar))
-            printf("[OK] %lu cliente(s) salvos em %s\n", (unsigned long)fila_tamanho(f), usar);
+            printf("[OK] %zu cliente(s) salvos em %s\n", fila_tamanho(f), usar);
         else
             printf("[ERRO] Não foi possível gravar '%s'.\n", usar);
     } else {
         size_t ok, ruins;
         if (fila_carregar(f, usar, &ok, &ruins)) {
-            printf("[OK] %lu cliente(s) carregados de %s", (unsigned long)ok, usar);
-            if (ruins > 0) printf(" (%lu linha(s) inválida(s) ignorada(s))", (unsigned long)ruins);
+            printf("[OK] %zu cliente(s) carregados de %s", ok, usar);
+            if (ruins > 0) printf(" (%zu linha(s) inválida(s) ignorada(s))", ruins);
             printf("\n");
         } else {
-            printf("[ERRO] Não foi possível abrir '%s'.\n", usar);
+            printf("[ERRO] Não foi possível carregar '%s'.\n", usar);
         }
     }
     free(caminho);
@@ -208,14 +257,18 @@ int main(int argc, char *argv[]) {
     Data hoje;
     char buf[11];
     int continuar = 1;
-    unsigned long restantes;
+    size_t restantes;
 
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
     SetConsoleCP(CP_UTF8);
 #endif
 
-    if (argc > 1) {
+    if (argc > 2) {
+        fprintf(stderr, "Uso: %s [AAAA-MM-DD]\n", argv[0]);
+        return 1;
+    }
+    if (argc == 2) {
         if (!ler_data(argv[1], &hoje)) {
             fprintf(stderr, "Data atual inválida: '%s' (use AAAA-MM-DD)\n", argv[1]);
             return 1;
@@ -224,7 +277,7 @@ int main(int argc, char *argv[]) {
         Data sistema = data_do_sistema();
         char rotulo[64];
         formatar_data(&sistema, buf);
-        sprintf(rotulo, "Data atual (AAAA-MM-DD) [ENTER = %s]: ", buf);
+        snprintf(rotulo, sizeof(rotulo), "Data atual (AAAA-MM-DD) [ENTER = %s]: ", buf);
         for (;;) {
             char *s = perguntar(rotulo);
             int ok;
@@ -256,9 +309,9 @@ int main(int argc, char *argv[]) {
         free(op);
     }
 
-    restantes = (unsigned long)fila_tamanho(&fila);
+    restantes = fila_tamanho(&fila);
     fila_liberar(&fila);   /* libera nomes e o vetor do heap */
-    printf("\nEncerrando. Memória liberada (%lu cliente(s) removidos da fila). Até logo!\n",
+    printf("\nEncerrando. Memória liberada (%zu cliente(s) removidos da fila). Até logo!\n",
            restantes);
     return 0;
 }

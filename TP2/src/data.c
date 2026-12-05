@@ -27,7 +27,7 @@ static int digitos_para_int(const char *s, int qtd) {
 int ler_data(const char *texto, Data *saida) {
     int i;
     Data d;
-    if (texto == NULL || strlen(texto) != 10) return 0;
+    if (texto == NULL || saida == NULL || strlen(texto) != 10) return 0;
     if (texto[4] != '-' || texto[7] != '-') return 0;
     for (i = 0; i < 10; i++) {
         if (i == 4 || i == 7) continue;
@@ -44,7 +44,8 @@ int ler_data(const char *texto, Data *saida) {
 }
 
 void formatar_data(const Data *d, char *buf) {
-    sprintf(buf, "%04d-%02d-%02d", d->ano, d->mes, d->dia);
+    if (d == NULL || buf == NULL) return;
+    snprintf(buf, 11, "%04d-%02d-%02d", d->ano, d->mes, d->dia);
 }
 
 int comparar_datas(const Data *a, const Data *b) {
@@ -66,9 +67,11 @@ int calcular_idade(const Data *nascimento, const Data *referencia) {
 Data data_do_sistema(void) {
     time_t agora = time(NULL);
     struct tm *t = localtime(&agora);
-    Data d;
-    d.ano = t->tm_year + 1900;
-    d.mes = t->tm_mon + 1;
-    d.dia = t->tm_mday;
+    Data d = {1970, 1, 1};
+    if (t != NULL) {
+        d.ano = t->tm_year + 1900;
+        d.mes = t->tm_mon + 1;
+        d.dia = t->tm_mday;
+    }
     return d;
 }
