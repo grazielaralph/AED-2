@@ -1,6 +1,6 @@
 # AED-2 — Algoritmos e Estruturas de Dados 2
 
-Repositório de atividades desenvolvidas na disciplina de **Algoritmos e Estruturas de Dados 2 (AED2)**, do curso de Sistemas de Informação da Universidade do Estado do Amazonas (UEA/EST). Todos os códigos são escritos em **C**.
+Repositório de atividades desenvolvidas na disciplina de **Algoritmos e Estruturas de Dados 2 (AED2)**, do curso de Engenharia de Computação da Universidade do Estado do Amazonas (UEA/EST). Todos os códigos são escritos em **C**.
 
 ## Conteúdo
 
