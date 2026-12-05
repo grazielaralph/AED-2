@@ -1,6 +1,6 @@
 # TP2 fila de prioridades v1
-2;1945-09-11;0;Maria Paula
 3;1960-10-24;0;João Ferreira
+4;2007-09-25;1;Paulo Lima
 0;2006-06-15;0;Ranielly Barroso
 1;1978-07-21;0;Aurea Melo
-4;2007-09-25;1;Paulo Lima
+5;2004-08-07;1;Jennifer
